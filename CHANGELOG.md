@@ -3,7 +3,7 @@
 ## 1.3.0
 - Renamed from Diegetic UI to Pocket HUD. The plugin id, the DLL and the config file change (BepInEx/config/com.juanberta.obenseuer.pockethud.cfg), so settings start from the defaults. The values other mods read for the paper look keep their old names, so Bank Inventory, Recipe Marker and Loot Map still work with it.
 - New setting General > Look: Plain (default) or Paper. Plain is a cleaner HUD like UI Overhaul's: needs as a list down the right edge, time and money as plain text at the top right, an expectations bar at the top centre, dark notification boxes, equipped items in the bottom corners, and the game's own menus (no paper theme, no folder tabs, and the other mods' paper looks are off). In menus the list adds your expectations and addictions. The best-bets pages and tenant sheets are part of the Paper look only.
-- New setting Parts > ExpectationBar (Plain look).
+- Plain look: expectations and addictions are in the right-hand list during play too, not only in menus. While it shows them, Skills Pack's Expectation HUD stays off, so there is no second bar at the top. New setting Parts > ExpectationBar (off by default) draws a bar at the top centre as well.
 
 ## 1.2.0
 - Status clipboard: your expectations (Low / Middling / High, with a marker at the neutral 50) and each addiction you have, with how hooked you are and how much you crave it right now. The duck addiction counts too.

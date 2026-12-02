@@ -138,7 +138,7 @@ namespace PocketHudMod
 				T(new Rect(x + 18f, y, w - 18f, 24f), t, ws, wn.Severe ? c : Color.white);
 				y += 24f;
 			}
-			if (menu) MoodAndAddictions(ref y, x, w);
+			MoodAndAddictions(ref y, x, w);   // in play too, so the top bar is not needed
 		}
 
 		private static void Row(ref float y, float x, float w, float h, string label, float v, Color c)
@@ -150,7 +150,7 @@ namespace PocketHudMod
 			y += h;
 		}
 
-		// In menus: expectations and each addiction (the craving as a bar, how hooked as the number).
+		// Expectations and each addiction (the craving as a bar, how hooked as the number).
 		private static void MoodAndAddictions(ref float y, float x, float w)
 		{
 			if (!PocketHudPlugin.ShowMoodAndAddictions.Value) return;

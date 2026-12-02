@@ -72,7 +72,7 @@ namespace PocketHudMod
 			Log = Logger;
 			Enabled = Config.Bind("General", "Enabled", true, "Show the Pocket HUD and hide the game's own HUD pieces it replaces. Off: the game's HUD comes back.");
 			Look = Config.Bind("General", "Look", "Plain", new ConfigDescription("Plain: the needs as a list down the right edge, the clock and money as plain text at the top right, dark notification boxes, and the game's own dark menus. Paper: the older look with drawn forms, stamps, a wristwatch, a receipt wallet and paper menus.", new AcceptableValueList<string>("Plain", "Paper")));
-			ExpectationBar = Config.Bind("Parts", "ExpectationBar", true, "Plain look: an expectations bar at the top centre during play (hidden when the Skills Pack Expectation HUD is installed, which draws its own).");
+			ExpectationBar = Config.Bind("Parts", "ExpectationBar", false, "Plain look: also an expectations bar at the top centre during play. Off by default: the list on the right already shows expectations and addictions (and hides the Skills Pack Expectation HUD while it does).");
 			ShowItemHints = Config.Bind("Parts", "BestItemHints", true, "In the status clipboard (menus): which item in your pockets is best to raise or lower expectations and to calm each addiction.");
 			ShowTenants = Config.Bind("Parts", "BestTenants", true, "On the Tenement menu page, the clipboard becomes a list of the tenants who would pay the most for your apartments.");
 			ShowMoodAndAddictions = Config.Bind("Parts", "ExpectationsAndAddictions", true, "In the status clipboard (menus): your expectations level and the addictions you have, with how badly you crave each.");
@@ -124,6 +124,8 @@ namespace PocketHudMod
 			if (menuOpen && Enabled.Value && RestyleMenus.Value && !IsPlain) { try { Hud.HideStorageFrame(); } catch (Exception) { } }
 			else Hud.RestoreStorageFrame();
 			// Other mods read these flags and switch their own panels to the paper look (no hard dependency either way).
+			// Skills Pack's Expectation HUD reads this and stays off while our list shows the expectations
+			AppDomain.CurrentDomain.SetData("Obenseuer.PocketHud.ShowsExpectations", Enabled.Value && IsPlain && ShowNeeds.Value && ShowMoodAndAddictions.Value);
 			AppDomain.CurrentDomain.SetData("Obenseuer.DiegeticTheme.BankInventory", Enabled.Value && !IsPlain && ThemeBank.Value);
 			AppDomain.CurrentDomain.SetData("Obenseuer.DiegeticTheme.RecipeMarker", Enabled.Value && !IsPlain && ThemeRecipeMarker.Value);
 			AppDomain.CurrentDomain.SetData("Obenseuer.DiegeticTheme.LootMap", Enabled.Value && !IsPlain && ThemeLootMap.Value);
