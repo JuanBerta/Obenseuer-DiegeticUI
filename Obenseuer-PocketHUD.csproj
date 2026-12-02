@@ -5,8 +5,8 @@
     <Platform Condition=" '$(Platform)' == '' ">x64</Platform>
     <ProjectGuid>{8D41F2A7-6C93-4E1B-B0A5-29F7C3E8D514}</ProjectGuid>
     <OutputType>Library</OutputType>
-    <RootNamespace>DiegeticUIMod</RootNamespace>
-    <AssemblyName>Obenseuer-DiegeticUI</AssemblyName>
+    <RootNamespace>PocketHudMod</RootNamespace>
+    <AssemblyName>Obenseuer-PocketHUD</AssemblyName>
     <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <LangVersion>7.3</LangVersion>

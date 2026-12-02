@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace DiegeticUIMod
+namespace PocketHudMod
 {
 	/// <summary>Generated textures, fonts and the small drawing toolkit the HUD is built from.</summary>
 	internal static class Art
@@ -10,12 +10,12 @@ namespace DiegeticUIMod
 		// ---- Palette (sampled from the game's own menus and world) ----
 		internal static readonly Color Paper = new Color32(187, 185, 176, 255);        // drawing-sheet grey, from the game's Tenement page
 		internal static readonly Color PaperDark = new Color32(166, 164, 156, 255);
-		internal static readonly Color Ink = new Color32(52, 52, 49, 255);              // the drawing's ink (lines and type)
-		internal static readonly Color InkSoft = new Color32(70, 70, 66, 255);
-		internal static readonly Color InkFaint = new Color32(98, 97, 92, 255);
+		internal static readonly Color Ink = new Color32(24, 23, 21, 255);              // the drawing's ink (lines and type)
+		internal static readonly Color InkSoft = new Color32(42, 42, 39, 255);
+		internal static readonly Color InkFaint = new Color32(68, 67, 63, 255);
 		internal static readonly Color Rule = new Color32(69, 68, 63, 255);              // the drawing's cell lines
-		internal static readonly Color Cream = new Color32(236, 235, 230, 255);         // light text on cardboard
-		internal static readonly Color CreamSoft = new Color32(222, 219, 210, 255);
+		internal static readonly Color Cream = new Color32(248, 247, 242, 255);         // light text on cardboard
+		internal static readonly Color CreamSoft = new Color32(238, 235, 226, 255);
 		internal static readonly Color Red = new Color32(129, 28, 28, 255);             // skill-bar blood red
 		internal static readonly Color StampRed = new Color32(129, 28, 28, 255);
 		internal static readonly Color Oxblood = new Color32(89, 40, 42, 255);          // the game's Sort button
@@ -264,7 +264,7 @@ namespace DiegeticUIMod
 			if (f == null) return;
 			gameFontFound = true;
 			TypeFont = HandFont = ReceiptFont = f;
-			DiegeticPlugin.Log.LogInfo("Using the game's menu font '" + f.name + "'.");
+			PocketHudPlugin.Log.LogInfo("Using the game's menu font '" + f.name + "'.");
 		}
 
 		private static Font GameTypewriter()
@@ -283,7 +283,7 @@ namespace DiegeticUIMod
 					string want = t.font.name.ToLowerInvariant().Replace(" sdf", "").Replace("sdf", "").Trim();
 					foreach (Font lf in Resources.FindObjectsOfTypeAll<Font>())
 						if (lf != null && !string.IsNullOrEmpty(lf.name) && lf.name.ToLowerInvariant().Contains(want)) return lf;
-					if (!loggedFont) { loggedFont = true; DiegeticPlugin.Log.LogInfo("The game's menu font '" + t.font.name + "' has no loadable source font; using a system typewriter font."); }
+					if (!loggedFont) { loggedFont = true; PocketHudPlugin.Log.LogInfo("The game's menu font '" + t.font.name + "' has no loadable source font; using a system typewriter font."); }
 					gameFontFound = true;   // nothing more to find
 					return null;
 				}
@@ -315,7 +315,7 @@ namespace DiegeticUIMod
 				{
 					if (f == null || string.IsNullOrEmpty(f.name)) continue;
 					string n = f.name.ToLowerInvariant();
-					foreach (string h in hints) if (n.Contains(h)) { DiegeticPlugin.Log.LogInfo("Using the game's font '" + f.name + "' for typed text."); return f; }
+					foreach (string h in hints) if (n.Contains(h)) { PocketHudPlugin.Log.LogInfo("Using the game's font '" + f.name + "' for typed text."); return f; }
 				}
 			}
 			catch (Exception) { }

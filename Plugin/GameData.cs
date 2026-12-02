@@ -6,13 +6,24 @@ using HarmonyLib;
 using OS.Items;
 using UnityEngine;
 
-namespace DiegeticUIMod
+namespace PocketHudMod
 {
 	/// <summary>Everything the HUD shows, read from the game once a frame. Display only: nothing is changed.</summary>
 	internal static class GameData
 	{
 		internal static bool Ready;
 		internal static float Health, Mind, Food, Water, Rest, Toilet, Clean;   // reserves, 0..100, higher is better
+		// Expectations: 0..100, 50 = neutral; low means bad things hurt less (the game's own tooltip)
+		internal static float Expect;
+		internal struct Addiction { public string Name; public float Hooked, Craving; public string Label; }
+		private static bool hasDuck;
+		// Best things in the pockets: what raises / lowers expectations, and what calms each addiction.
+		internal struct Hint { public string Tag, Item, Price, Where; }
+		internal static readonly List<Hint> Hints = new List<Hint>();      // in the pockets
+		internal static readonly List<Hint> ShopHints = new List<Hint>();  // for sale on this map
+		private static float nextShop;
+		private static float nextHints;
+		internal static readonly List<Addiction> Addictions = new List<Addiction>();
 
 		internal struct Warning { public string Text; public int Level; public bool Severe; public Color Ink; }
 		internal static readonly List<Warning> Warnings = new List<Warning>();
@@ -44,11 +55,24 @@ namespace DiegeticUIMod
 				Toilet = Mathf.Clamp(100f - Mathf.Max(ps.hungerAndThirst.Bowel, ps.hungerAndThirst.Bladder), 0f, 100f);
 				Clean = Mathf.Clamp(ps.hygiene.Hygiene, 0f, 100f);
 				Ready = true;
+				Expect = Mathf.Clamp(ps.mentalHealth.expectationLevel, 0f, 100f);
+				Addictions.Clear();
+				if (ps.addictions != null)
+				{
+					AddAddiction("Alcohol", ps.addictions.AlcoholAddiction, ps.addictions.AlcoholNeed);
+					AddAddiction("Smoking", ps.addictions.SmokingAddiction, ps.addictions.SmokingNeed);
+					AddAddiction("Mushrooms", ps.addictions.MushroomAddiction, ps.addictions.MushroomNeed);
+					AddAddiction("Gambling", ps.addictions.GamblingAddiction, ps.addictions.GamblingNeed);
+				}
+				// ducks: a quest gives it; the craving is the duck bar, and the number is how many ducks keep it calm
+				if (hasDuck && ps.duck != null)
+					Addictions.Add(new Addiction { Name = "Ducks", Hooked = 0f, Craving = Mathf.Clamp(ps.duck.currentStatus, 0f, 100f), Label = "x" + Mathf.CeilToInt(Mathf.Max(0.5f, ps.duck.currentDucksNeedAmount)) });
 
 				if (Time.unscaledTime >= nextSlow)
 				{
 					nextSlow = Time.unscaledTime + 1f;
 					try { crimeValue = Crime.instance != null ? Crime.instance.CountCrimes() : 0f; } catch (Exception) { crimeValue = 0f; }
+					try { hasDuck = ps.duck != null && ps.duck.HasDuckAddiction(); } catch (Exception) { hasDuck = false; }
 				}
 				Warnings.Clear();
 				if (ps.health.Bleeding >= 1f) Add("Bleeding", ps.health.Bleeding, ps.health.Bleeding > 50f, Art.StampRed);
@@ -71,6 +95,137 @@ namespace DiegeticUIMod
 			ReadTime();
 			ReadMoney();
 			ReadHands();
+		}
+
+		private sealed class Best { public readonly List<Hint> Top = new List<Hint>(); public readonly List<float> Scores = new List<float>(); public float Min; public Best(float min) { Min = min; } }
+
+		private static void Eval(Item it, object[] meta, string price, string where, float offset, Best[] b)
+		{
+			ItemConsumable c = it.GetActionOfType<ItemConsumable>() as ItemConsumable;
+			if (c == null) return;
+			if (meta == null) meta = new object[0];
+			object[] saved = c.meta;
+			c.meta = meta;
+			try
+			{
+				string title = it.GetItemTitle(meta);
+				float used = PlayerStatsMentalHealth.GetItemMentalHealt(it.ID, c, Item.GetMetaOfType<ItemPerishabledata>(meta)) - offset;
+				Consider(b[0], -used, title, price, where);
+				Consider(b[1], used, title, price, where);
+				if (b[2] != null) Consider(b[2], c.GetAlcohol(), title, price, where);
+				if (b[3] != null) Consider(b[3], c.GetNicotine(), title, price, where);
+				if (b[4] != null) Consider(b[4], c.GetHigh(), title, price, where);
+			}
+			finally { c.meta = saved; }
+		}
+
+		private const int TopN = 3;
+
+		private static void Consider(Best b, float score, string title, string price, string where)
+		{
+			if (score <= b.Min) return;
+			for (int i = 0; i < b.Top.Count; i++)
+				if (b.Top[i].Item == title)
+				{
+					if (score <= b.Scores[i]) return;
+					b.Top.RemoveAt(i); b.Scores.RemoveAt(i); break;
+				}
+			int at = 0;
+			while (at < b.Scores.Count && b.Scores[at] >= score) at++;
+			if (at >= TopN) return;
+			b.Top.Insert(at, new Hint { Item = title, Price = price, Where = where });
+			b.Scores.Insert(at, score);
+			if (b.Top.Count > TopN) { b.Top.RemoveAt(TopN); b.Scores.RemoveAt(TopN); }
+		}
+
+		private static Best[] NewBest()
+		{
+			bool al = false, sm = false, mu = false;
+			foreach (var a in Addictions) { if (a.Name == "Alcohol") al = true; else if (a.Name == "Smoking") sm = true; else if (a.Name == "Mushrooms") mu = true; }
+			return new[] { new Best(0.1f), new Best(0.1f), al ? new Best(0f) : null, sm ? new Best(0f) : null, mu ? new Best(0f) : null };
+		}
+
+		private static void Fill(List<Hint> list, Best[] b)
+		{
+			list.Clear();
+			string[] tags = { "Raise", "Lower", "Alcohol", "Smoking", "Mushrooms" };
+			for (int i = 0; i < b.Length; i++)
+			{
+				if (b[i] == null) continue;
+				if (b[i].Top.Count == 0) { list.Add(new Hint { Tag = tags[i] }); continue; }
+				foreach (Hint hn in b[i].Top) list.Add(new Hint { Tag = tags[i], Item = hn.Item, Price = hn.Price, Where = hn.Where });
+			}
+		}
+
+		internal static void RefreshHints()
+		{
+			if (Time.unscaledTime >= nextHints)
+			{
+				nextHints = Time.unscaledTime + 1.5f;
+				try
+				{
+					if (PlayerStats.instance != null && Inventory.instance != null)
+					{
+						Best[] b = NewBest();
+						float offset = PlayerStatsMentalHealth.expectationOffset;
+						foreach (ItemData d in Inventory.instance.GetInventoryItemData())
+							if (d.item != null) Eval(d.item, d.meta, null, null, offset, b);
+						Fill(Hints, b);
+					}
+				}
+				catch (Exception) { }
+			}
+			if (Time.unscaledTime >= nextShop)
+			{
+				nextShop = Time.unscaledTime + 4f;
+				try { RefreshShops(); } catch (Exception) { ShopHints.Clear(); }
+			}
+		}
+
+		// Vending machines and market shelves on the map you're in: the game's own price code, in-stock items, shops that aren't locked.
+		private static void RefreshShops()
+		{
+			if (PlayerStats.instance == null) return;
+			Best[] b = NewBest();
+			float offset = PlayerStatsMentalHealth.expectationOffset;
+			foreach (VendingMachine vm in UnityEngine.Object.FindObjectsByType<VendingMachine>(FindObjectsSortMode.None))
+			{
+				if (vm == null || vm.sellableItems == null) continue;
+				string where = string.IsNullOrEmpty(vm.title) ? "Vending machine" : vm.title;
+				foreach (var si in vm.sellableItems)
+				{
+					if (si == null || si.currentStock <= 0 || si.item == null || si.item.Item == null) continue;
+					Eval(si.item.Item, si.GetMeta(), si.GetPrice() + " " + Money.instance.GetCurrencyShort(si.currency), where, offset, b);
+				}
+			}
+			MarketShop[] markets = UnityEngine.Object.FindObjectsByType<MarketShop>(FindObjectsSortMode.None);
+			if (markets.Length > 0)
+			{
+				Storage[] storages = UnityEngine.Object.FindObjectsByType<Storage>(FindObjectsSortMode.None);
+				foreach (MarketShop m in markets)
+				{
+					if (m == null || m.owner == null || (m.marketLock != null && m.marketLock.Locked)) continue;
+					string where = string.IsNullOrEmpty(m.marketName) ? "Market" : m.marketName;
+					foreach (Storage st in storages)
+					{
+						if (st == null || st.StorageOwner == null || st.StorageOwner.ID != m.owner.ID || st.storageSlots == null) continue;
+						foreach (StorageSlot slot in st.storageSlots)
+						{
+							if (slot == null || slot.itemId <= 1 || slot.itemAmount <= 0) continue;
+							slot.SetItemReference();
+							if (slot.itemReference == null || slot.itemReference.Item == null) continue;
+							Item item = slot.itemReference.Item;
+							Eval(item, slot.Meta, m.GetItemSalePriceString(item, slot.Meta), where, offset, b);
+						}
+					}
+				}
+			}
+			Fill(ShopHints, b);
+		}
+
+		private static void AddAddiction(string name, float hooked, float craving)
+		{
+			if (hooked >= 0.5f) Addictions.Add(new Addiction { Name = name, Hooked = Mathf.Clamp(hooked, 0f, 100f), Craving = Mathf.Clamp(craving, 0f, 100f) });
 		}
 
 		private static void Add(string text, float level, bool severe, Color ink)

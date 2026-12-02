@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 
-namespace DiegeticUIMod
+namespace PocketHudMod
 {
 	/// <summary>
 	/// Hides the game's own HUD pieces that this mod redraws (needs icons, clock, money, hand items, the event
@@ -61,7 +61,7 @@ namespace DiegeticUIMod
 					if (panel != null) Zero(panel.transform);
 				}
 			}
-			catch (Exception e) { DiegeticPlugin.WarnOnce("hide", "Hiding the game's HUD: " + e.Message); }
+			catch (Exception e) { PocketHudPlugin.WarnOnce("hide", "Hiding the game's HUD: " + e.Message); }
 		}
 
 		private static readonly Dictionary<string, System.Reflection.FieldInfo> fields = new Dictionary<string, System.Reflection.FieldInfo>();
@@ -125,7 +125,7 @@ namespace DiegeticUIMod
 				useTextRoot.position += useTextRoot.up * ((clearPx - low) * worldPerPx);
 				useTextLifted = true;
 			}
-			catch (Exception e) { DiegeticPlugin.WarnOnce("usetext", "Moving the look-at text: " + e.Message); }
+			catch (Exception e) { PocketHudPlugin.WarnOnce("usetext", "Moving the look-at text: " + e.Message); }
 		}
 
 		internal static void RestoreAll()

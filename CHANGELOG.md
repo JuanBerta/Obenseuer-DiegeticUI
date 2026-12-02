@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0
+- Renamed from Diegetic UI to Pocket HUD. The plugin id, the DLL and the config file change (BepInEx/config/com.juanberta.obenseuer.pockethud.cfg), so settings start from the defaults. The values other mods read for the paper look keep their old names, so Bank Inventory, Recipe Marker and Loot Map still work with it.
+- New setting General > Look: Plain (default) or Paper. Plain is a cleaner HUD like UI Overhaul's: needs as a list down the right edge, time and money as plain text at the top right, an expectations bar at the top centre, dark notification boxes, equipped items in the bottom corners, and the game's own menus (no paper theme, no folder tabs, and the other mods' paper looks are off). In menus the list adds your expectations and addictions. The best-bets pages and tenant sheets are part of the Paper look only.
+- New setting Parts > ExpectationBar (Plain look).
+
+## 1.2.0
+- Status clipboard: your expectations (Low / Middling / High, with a marker at the neutral 50) and each addiction you have, with how hooked you are and how much you crave it right now. The duck addiction counts too.
+- New BEST BETS pages on the clipboard (click the tab at its foot): the best 3 items in your pockets, and the best 3 for sale on the map you are in (vending machines and open markets, with prices), to raise or lower expectations and to calm alcohol, smoking and mushrooms.
+- Tenement page: the clipboard becomes tenant sheets. BEST TENANTS (who would pay the most for your apartments), NEXT UPGRADES (the upgrades that bring a better tenant closest) and REPLACE TENANT (occupied apartments where someone would pay more). Click the tab to flip.
+- New settings: ExpectationsAndAddictions, BestItemHints, BestTenants (Parts).
+
+## 1.1.3
+- Fixed: the game got slower the longer you played, mostly after opening the Bank Inventory. The menu theme only checks what is on screen and no longer piles up ruled edges.
+
+## 1.1.2
+- Easier to read: the ink is darker and the light text brighter, in the HUD and the menus.
+- Grey text on paper now gets full ink; dark text on a dark panel (like a fermentation's details) turns light with a thin dark edge.
+
 ## 1.1.0
 - New look from the game itself: HUD pieces are ruled grey forms like the Tenement drawing (speckled paper, ink rules, spaced typewriter capitals), in the game's colours.
 - Needs strip as a title block; health and mind in octagon badges; warnings as ruled tickets; wallet as a ledger; notifications, item cards and the menu status sheet as forms.

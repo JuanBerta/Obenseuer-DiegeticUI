@@ -4,7 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace DiegeticUIMod
+namespace PocketHudMod
 {
 	/// <summary>
 	/// Gives the game's menu pages the grime-and-scraps look: dark frames become cardboard, dark rows and cards become grey
@@ -21,9 +21,9 @@ namespace DiegeticUIMod
 		private static readonly Color Rule = new Color32(69, 68, 63, 255);
 		private static readonly Color Manila = new Color32(187, 185, 176, 255);
 		private static readonly Color ManilaLight = new Color32(198, 196, 188, 255);
-		private static readonly Color InkText = new Color32(52, 52, 49, 255);
-		private static readonly Color CreamText = new Color32(52, 52, 49, 255);
-		private static readonly Color LightText = new Color32(236, 235, 230, 255);   // text on a dark game panel   // text on frames: ink too, the frames are light
+		private static readonly Color InkText = new Color32(22, 22, 20, 255);
+		private static readonly Color CreamText = new Color32(22, 22, 20, 255);
+		private static readonly Color LightText = new Color32(248, 247, 242, 255);   // text on a dark game panel   // text on frames: ink too, the frames are light
 
 		private enum Surface { None, Board, Paper, Other, Dark }   // Dark: a dark game panel we left alone   // Other: a visible image we left as the game made it
 
@@ -53,9 +53,35 @@ namespace DiegeticUIMod
 			catch (Exception) { }
 			if (!wasOpen || !Equals(page, lastPage) || !ReferenceEquals(foreign, lastForeign)) burstUntil = Time.unscaledTime + 0.6f;
 			wasOpen = true; lastPage = page; lastForeign = foreign;
-			if (Time.unscaledTime < nextScan && Time.unscaledTime >= burstUntil) return;
-			nextScan = Time.unscaledTime + 0.5f;
-			try { Scan(); } catch (Exception e) { DiegeticPlugin.WarnOnce("theme", "Menu theme: " + e.Message); }
+			// a click changes what the game shows (a selected item, a new price): theme for a moment after it
+			if (Input.GetMouseButtonDown(0) || Input.GetMouseButtonUp(0) || Input.anyKeyDown) { burstUntil = Time.unscaledTime + 0.6f; nextScan = 0f; }
+			// a full scan of the page is costly: after a click or a page change it runs 10 times a second, otherwise twice
+			if (Time.unscaledTime < nextScan) return;
+			nextScan = Time.unscaledTime + (Time.unscaledTime < burstUntil ? 0.1f : 0.5f);
+			if (Time.unscaledTime >= nextPurge) { nextPurge = Time.unscaledTime + 10f; try { Purge(); } catch (Exception) { } }
+			try { Scan(); } catch (Exception e) { PocketHudPlugin.WarnOnce("theme", "Menu theme: " + e.Message); }
+		}
+
+		private static float nextPurge;
+		private static readonly List<Image> imgBuf = new List<Image>(4096);
+		private static readonly List<TextMeshProUGUI> txtBuf = new List<TextMeshProUGUI>(4096);
+
+		// Every page, storage and tooltip the game builds adds entries here. Forget the ones whose object is gone,
+		// or the tables (and the per-frame pass over them) grow for as long as the game runs.
+		private static void Purge()
+		{
+			PurgeKeys(originals); PurgeKeys(setTo); PurgeKeys(surfaces); PurgeKeys(sprites); PurgeKeys(rules);
+			gameArt.RemoveWhere(g => g == null);
+			skippedTexts.RemoveWhere(g => g == null);
+			skillTexts.RemoveWhere(g => g == null);
+			edged.RemoveWhere(g => g == null);
+		}
+
+		private static void PurgeKeys<K, V>(Dictionary<K, V> d) where K : UnityEngine.Object
+		{
+			List<K> dead = null;
+			foreach (K k in d.Keys) if (k == null) (dead ?? (dead = new List<K>())).Add(k);
+			if (dead != null) foreach (K k in dead) d.Remove(k);
 		}
 
 		private static float Lum(Color c) { return 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b; }
@@ -67,7 +93,11 @@ namespace DiegeticUIMod
 			Transform root = ui.transform.parent != null ? ui.transform.parent : ui.transform;
 			applied = true;
 
-			foreach (Image img in root.GetComponentsInChildren<Image>(true))
+			// only what is shown: the bank keeps hundreds of hidden slot UIs, and a pass over all of them every
+			// 0.1-0.5 s is what made the game crawl once it was open. A page that is shown next is themed on the
+			// click or key that opens it (the burst scan above).
+			imgBuf.Clear(); root.GetComponentsInChildren<Image>(false, imgBuf);
+			foreach (Image img in imgBuf)
 			{
 				if (img == null || gameArt.Contains(img)) continue;
 				Color mine;
@@ -142,7 +172,8 @@ namespace DiegeticUIMod
 
 			SkillCards(root);
 
-			foreach (TextMeshProUGUI t in root.GetComponentsInChildren<TextMeshProUGUI>(true))
+			txtBuf.Clear(); root.GetComponentsInChildren<TextMeshProUGUI>(false, txtBuf);
+			foreach (TextMeshProUGUI t in txtBuf)
 			{
 				if (t == null || skillTexts.Contains(t) || !t.isActiveAndEnabled) continue;
 				Color c, mineT;
@@ -158,7 +189,22 @@ namespace DiegeticUIMod
 					c = t.color;
 					originals[t] = c;
 				}
-				if (Lum(c) < 0.55f || Coloured(c) || skippedTexts.Contains(t)) continue;   // dark, meaningful or skipped text stays
+				if (Coloured(c) || skippedTexts.Contains(t)) continue;   // meaningful or skipped text stays
+				if (Lum(c) < 0.55f)
+				{
+					// Dark text stays dark, except where it would be hard to read: grey on paper gets full ink, and dark on
+					// a dark panel (fermentation details...) turns light with a dark edge so it stands out.
+					Surface back = Behind(t.transform, t.rectTransform);
+					if (back == Surface.None && InsideRow(t.transform)) back = Surface.Paper;
+					Color fix;
+					if (back == Surface.Paper && Lum(c) > 0.12f) fix = InkText;
+					else if (back == Surface.Dark) { fix = LightText; Edge(t); }
+					else continue;
+					fix.a = c.a;
+					if (!Near(t.color, fix)) t.color = fix;
+					setTo[t] = fix;
+					continue;
+				}
 				// re-judged every scan, since the game flips some panels between light and dark (hover, selection)
 				// the nearest surface wins: an untouched game button (Eat, Slaughter...) keeps its own text colour
 				Surface under = Behind(t.transform, t.rectTransform);
@@ -170,6 +216,7 @@ namespace DiegeticUIMod
 				Color to = under == Surface.None ? c : under == Surface.Dark ? LightText : (under == Surface.Paper ? InkText : CreamText);
 				to.a = c.a;
 				if (!Near(t.color, to)) t.color = to;
+				if (under == Surface.Dark) Edge(t);
 				if (under == Surface.None) setTo.Remove(t); else setTo[t] = to;
 			}
 		}
@@ -412,6 +459,20 @@ namespace DiegeticUIMod
 			}
 		}
 
+		// A thin dark edge round light text on a dark panel, so it reads even where the panel isn't very dark.
+		private static readonly HashSet<TextMeshProUGUI> edged = new HashSet<TextMeshProUGUI>();
+		private static void Edge(TextMeshProUGUI t)
+		{
+			if (t == null || edged.Contains(t)) return;
+			edged.Add(t);
+			try
+			{
+				t.outlineWidth = 0.14f;
+				t.outlineColor = new Color32(12, 11, 10, 255);
+			}
+			catch (Exception) { }
+		}
+
 		private static bool Near(Color a, Color b)
 		{
 			return Mathf.Abs(a.r - b.r) < 0.02f && Mathf.Abs(a.g - b.g) < 0.02f && Mathf.Abs(a.b - b.b) < 0.02f && Mathf.Abs(a.a - b.a) < 0.05f;
@@ -423,7 +484,7 @@ namespace DiegeticUIMod
 			try
 			{
 				var es = UnityEngine.EventSystems.EventSystem.current;
-				if (es == null) { DiegeticPlugin.Log.LogInfo("Theme dump: no EventSystem"); return; }
+				if (es == null) { PocketHudPlugin.Log.LogInfo("Theme dump: no EventSystem"); return; }
 				Vector2 mouse = Input.mousePosition;
 				var sb = new System.Text.StringBuilder("Theme dump at " + mouse + "\n");
 				var seen = new HashSet<Graphic>();
@@ -446,9 +507,9 @@ namespace DiegeticUIMod
 					if (tmp != null) sb.Append(" | vertexGradient=").Append(tmp.enableVertexGradient).Append(" | faceColor=").Append(tmp.fontSharedMaterial != null && tmp.fontSharedMaterial.HasProperty("_FaceColor") ? tmp.fontSharedMaterial.GetColor("_FaceColor").ToString() : "?").Append(" | skip=").Append(Skip(g.transform)).Append(" | insideRow=").Append(InsideRow(g.transform)).Append(" | behind=").Append(Behind(g.transform, tmp.rectTransform)).Append(" via ").Append(BehindName(g.transform, tmp.rectTransform)).Append(" | alpha=").Append(tmp.alpha.ToString("0.00")).Append(" | groupAlpha=").Append(GroupAlpha(g.transform).ToString("0.00")).Append(" | skippedText=").Append(skippedTexts.Contains(tmp)).Append(" | inOriginals=").Append(originals.ContainsKey(tmp));
 					sb.Append("\n");
 				}
-				DiegeticPlugin.Log.LogInfo(sb.ToString());
+				PocketHudPlugin.Log.LogInfo(sb.ToString());
 			}
-			catch (Exception e) { DiegeticPlugin.Log.LogWarning("Theme dump: " + e); }
+			catch (Exception e) { PocketHudPlugin.Log.LogWarning("Theme dump: " + e); }
 		}
 
 		private static string Path(Transform t)
@@ -470,7 +531,7 @@ namespace DiegeticUIMod
 
 		private static void AddRule(Image img)
 		{
-			if (img == null || rules.ContainsKey(img) || img.GetComponent<Outline>() != null) return;
+			if (img == null || rules.Count > 800 || rules.ContainsKey(img) || img.GetComponent<Outline>() != null) return;
 			Rect r = img.rectTransform.rect;
 			if (r.width < 40f || r.height < 20f) return;
 			try
@@ -494,6 +555,8 @@ namespace DiegeticUIMod
 			originals.Clear();
 			surfaces.Clear();
 			setTo.Clear();
+			foreach (TextMeshProUGUI e in edged) if (e != null) { try { e.outlineWidth = 0f; } catch (Exception) { } }
+			edged.Clear();
 			skillTexts.Clear();
 			skippedTexts.Clear();
 			gameArt.Clear();

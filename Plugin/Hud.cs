@@ -1,21 +1,24 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
-namespace DiegeticUIMod
+namespace PocketHudMod
 {
 	/// <summary>Draws the HUD. Everything is laid out on a 1080-pixel-tall virtual screen and scaled.</summary>
 	internal static class Hud
 	{
 		private const float VH = 1080f;
 		private static float vw;   // virtual width at the current aspect ratio
+		private static float curScale = 1f;   // screen pixels per virtual unit this frame
 		private static float vh;   // virtual height: 1080 at Scale 1, taller when the HUD is scaled down
 
 		internal static void Draw(bool menu, float opacity)
 		{
 			Art.Init();
 			Art.RefreshFonts();
-			float s = Screen.height / VH * DiegeticPlugin.Scale.Value;
+			float s = Screen.height / VH * PocketHudPlugin.Scale.Value;
+			curScale = s;
 			vw = Screen.width / s;
 			vh = Screen.height / s;   // anchor to the real screen edges at any Scale
 			Matrix4x4 saved = GUI.matrix;
@@ -23,35 +26,40 @@ namespace DiegeticUIMod
 			Art.Alpha = menu ? 1f : opacity;
 			try
 			{
-				float m = DiegeticPlugin.EdgeMargin.Value;
-				if (DiegeticPlugin.ShowFeed.Value) Slips(new Vector2(m + 12f, m + 10f), menu ? vh - m - 130f : -1f);
+				if (PocketHudPlugin.IsPlain) { PlainHud.Draw(vw, vh, menu); return; }
+				float m = PocketHudPlugin.EdgeMargin.Value;
+				if (PocketHudPlugin.ShowFeed.Value) Slips(new Vector2(m + 12f, m + 10f), menu ? vh - m - 130f : -1f);
 				if (menu)
 				{
-					if (DiegeticPlugin.RestyleMenus.Value) { FolderTabs(s); StorageLabel(s); }
-					float gutter = vw / 2f + 547f / DiegeticPlugin.Scale.Value;   // right edge of the game's inventory panel (it doesn't follow our Scale)
+					// the storage name keeps the game's own header: our paper label over it hid items
+					if (PocketHudPlugin.RestyleMenus.Value) { FolderTabs(s); }
+					float gutter = vw / 2f + 547f / PocketHudPlugin.Scale.Value;   // right edge of the game's inventory panel (it doesn't follow our Scale)
 					float gx = gutter + Mathf.Max(16f, (vw - gutter - 300f) / 2f);
 					// the game's item tooltips go on top: a piece they would overlap steps aside
 					List<Rect> tips = Tooltips(s);
 					Popups(s, tips);
-					if (DiegeticPlugin.ShowWallet.Value && !Covered(tips, new Rect(gx - 10f, 12f, 320f, 230f))) CompactWatchAndReceipt(new Vector2(gx, 22f));
-					if (DiegeticPlugin.ShowNeeds.Value && !Covered(tips, new Rect(gx - 10f, 240f, 320f, 660f))) Clipboard(new Rect(gx, 250f, 300f, 640f));
+					// and the game's own buttons: a card never sits on something the player can click
+					var blockers = new List<Rect>(tips);
+					blockers.AddRange(GameTargets(s));
+					if (PocketHudPlugin.ShowWallet.Value && !Covered(blockers, new Rect(gx - 10f, 12f, 320f, 230f))) CompactWatchAndReceipt(new Vector2(gx, 22f));
+					if (PocketHudPlugin.ShowNeeds.Value && !Covered(blockers, new Rect(gx - 10f, 240f, 320f, 660f))) { if (PocketHudPlugin.ShowTenants.Value && OnTenementPage()) TenantSheet(new Rect(gx, 250f, 300f, 640f)); else Clipboard(new Rect(gx, 250f, 300f, 640f)); }
 				}
 				else
 				{
 					var popups = new List<Rect>();
 					Popups(s, popups);
 					Vector2 wr = new Vector2(vw - m - 12f - WalletW, m + 10f);
-					if (DiegeticPlugin.ShowWallet.Value && !Covered(popups, new Rect(wr.x - 10f, 0f, WalletW + 20f, m + 360f))) WatchAndReceipt(wr);
-					if (DiegeticPlugin.ShowNeeds.Value)
+					if (PocketHudPlugin.ShowWallet.Value && !Covered(popups, new Rect(wr.x - 10f, 0f, WalletW + 20f, m + 360f))) WatchAndReceipt(wr);
+					if (PocketHudPlugin.ShowNeeds.Value)
 					{
-						float bottom = vh - DiegeticPlugin.BottomMargin.Value;
+						float bottom = vh - PocketHudPlugin.BottomMargin.Value;
 						Stamps(new Vector2(vw / 2f, bottom - BoardH - 26f));
 						Strip(new Vector2(vw / 2f, bottom));
 					}
 				}
-				if (DiegeticPlugin.ShowHands.Value) Tags(m);
+				if (PocketHudPlugin.ShowHands.Value) Tags(m);
 			}
-			catch (Exception e) { DiegeticPlugin.WarnOnce("draw", "Drawing the HUD: " + e); }
+			catch (Exception e) { PocketHudPlugin.WarnOnce("draw", "Drawing the HUD: " + e); }
 			finally { GUI.matrix = saved; Art.Alpha = 1f; }
 		}
 
@@ -132,6 +140,28 @@ namespace DiegeticUIMod
 				if (any) into.Add(new Rect(x0 / s, y0 / s, (x1 - x0) / s, (y1 - y0) / s));
 			}
 			catch (Exception) { }
+		}
+
+		// The virtual-screen rectangles of the game's visible buttons, refreshed twice a second.
+		private static readonly List<Rect> gameTargets = new List<Rect>();
+		private static float nextTargetScan;
+
+		private static List<Rect> GameTargets(float s)
+		{
+			if (Time.unscaledTime >= nextTargetScan)
+			{
+				nextTargetScan = Time.unscaledTime + 0.5f;
+				gameTargets.Clear();
+				// Unity keeps every selectable in a list: no scene search
+				for (int i = 0; i < Selectable.allSelectableCount; i++)
+				{
+					Selectable sel = Selectable.allSelectablesArray[i];
+					if (sel == null || !sel.isActiveAndEnabled || !NativeHud.EffectivelyVisible(sel.transform)) continue;
+					Rect r;
+					if (VirtualRect(sel.transform as RectTransform, s, out r)) gameTargets.Add(r);
+				}
+			}
+			return gameTargets;
 		}
 
 		private static bool Covered(List<Rect> tips, Rect r)
@@ -435,6 +465,8 @@ namespace DiegeticUIMod
 			Art.Rect(clip, new Color32(130, 130, 128, 255));
 			Art.Rect(new Rect(clip.x, clip.yMax - 8f, clip.width, 8f), new Color32(79, 79, 77, 255));
 			Rect inner = Art.Inner(r);
+			bool hints = PocketHudPlugin.ShowMoodAndAddictions.Value && PocketHudPlugin.ShowItemHints.Value;
+			if (hints && hintPage > 0) { BestPage(inner, hintPage); PageTab(inner, hintPage == 1 ? "FOR SALE >" : "< STATUS"); Art.Wear(r); return; }
 			GUIStyle h = Art.Text(Art.TypeFont, 15, TextAnchor.MiddleCenter);
 			GUIStyle row = Art.Text(Art.TypeFont, 15, TextAnchor.MiddleLeft);
 			GUIStyle num = Art.Text(Art.TypeFont, 20, TextAnchor.MiddleCenter, true);
@@ -446,6 +478,7 @@ namespace DiegeticUIMod
 			float[] vals = { GameData.Health, GameData.Mind, GameData.Food, GameData.Water, GameData.Rest, GameData.Toilet, GameData.Clean };
 			for (int i = 0; i < names.Length; i++) Row(ref y, x, w, names[i], vals[i], row, num);
 			Art.VRule(x + w - 58f, top, y - top);
+			if (PocketHudPlugin.ShowMoodAndAddictions.Value) MoodAndAddictions(ref y, x, w);
 			Art.Label(new Rect(x, y + 4f, w, 36f), Spaced("NOTES"), h, Art.Ink);
 			y += 40f; Art.HRule(x, y, w); y += 6f;
 			GUIStyle note = Art.Text(Art.TypeFont, 16, TextAnchor.MiddleLeft, false, true);
@@ -460,7 +493,223 @@ namespace DiegeticUIMod
 				y += 28f;
 				Art.HRule(x, y, w);
 			}
+			if (hints) PageTab(inner, "BEST BETS >");
 			Art.Wear(r);
+		}
+
+		// Expectations (neutral at 50: low = bad things hurt less) and each addiction the player has:
+		// how hooked (the number) and how much they crave it right now (the bar).
+		private static void MoodAndAddictions(ref float y, float x, float w)
+		{
+			GUIStyle small = Art.Text(Art.TypeFont, 13, TextAnchor.MiddleLeft);
+			GUIStyle row = Art.Text(Art.TypeFont, 15, TextAnchor.MiddleLeft);
+			GUIStyle num = Art.Text(Art.TypeFont, 17, TextAnchor.MiddleCenter, true);
+			Art.Label(new Rect(x + 12f, y + 2f, w - 24f, 22f), Spaced("EXPECTATIONS"), small, Art.InkSoft);
+			y += 26f; Art.HRule(x, y, w);
+			const float rh = 34f;
+			Art.Label(new Rect(x + 12f, y, 90f, rh), GameData.Expect < 34f ? "Low" : GameData.Expect > 66f ? "High" : "Middling", row, Art.Ink);
+			Rect bar = new Rect(x + 96f, y + rh / 2f - 5f, w - 96f - 72f, 10f);
+			Art.Outline(bar, 2f, Art.Rule);
+			Art.Rect(new Rect(bar.x + 2f, bar.y + 2f, (bar.width - 4f) * Mathf.Clamp01(GameData.Expect / 100f), bar.height - 4f), Art.Ink);
+			Art.Rect(new Rect(bar.x + bar.width / 2f - 1f, bar.y - 3f, 2f, bar.height + 6f), Art.Brown);   // 50: neutral
+			Art.Label(new Rect(x + w - 58f, y, 58f, rh), Mathf.RoundToInt(GameData.Expect).ToString(), num, Art.Ink);
+			y += rh; Art.HRule(x, y, w);
+			if (GameData.Addictions.Count == 0) return;
+			Art.Label(new Rect(x + 12f, y + 2f, w - 24f, 22f), Spaced("ADDICTIONS"), small, Art.InkSoft);
+			y += 26f; Art.HRule(x, y, w);
+			foreach (var a in GameData.Addictions)
+			{
+				bool bad = a.Craving > 90f;
+				Color ink = bad ? Art.Red : Art.Ink;
+				Art.Label(new Rect(x + 12f, y, 100f, rh), a.Name, row, ink);
+				Rect cb = new Rect(x + 112f, y + rh / 2f - 5f, w - 112f - 72f, 10f);
+				Art.Outline(cb, 2f, Art.Rule);
+				Art.Rect(new Rect(cb.x + 2f, cb.y + 2f, (cb.width - 4f) * Mathf.Clamp01(a.Craving / 100f), cb.height - 4f), a.Craving >= 33f ? Art.Red : Art.Brown);
+				Art.Label(new Rect(x + w - 58f, y, 58f, rh), a.Label ?? (Mathf.RoundToInt(a.Hooked) + "%"), num, ink);
+				y += rh; Art.HRule(x, y, w);
+			}
+			bool ducks = false;
+			foreach (var a in GameData.Addictions) if (a.Label != null) ducks = true;
+			Art.Label(new Rect(x + 12f, y + 1f, w - 24f, 18f), "bar: craving now", small, Art.InkFaint);
+			Art.Label(new Rect(x + 12f, y + 17f, w - 24f, 18f), ducks ? "number: hooked / ducks needed" : "number: how hooked", small, Art.InkFaint);
+			y += 38f;
+		}
+
+		private static bool OnTenementPage()
+		{
+			return UIPageButtons.instance != null && UIPageButtons.instance.currentPage == MenuPageNames.Tenement;
+		}
+
+		// On the Tenement page: who'd pay the most to move into one of the apartments you can rent out.
+		private static void TenantSheet(Rect r)
+		{
+			Art.Form(r);
+			Rect clip = new Rect(r.center.x - 56f, r.y - 16f, 112f, 30f);
+			Art.ShadowFor(clip, 6f, 3f, 0.5f);
+			Art.Rect(clip, new Color32(130, 130, 128, 255));
+			Art.Rect(new Rect(clip.x, clip.yMax - 8f, clip.width, 8f), new Color32(79, 79, 77, 255));
+			Rect inner = Art.Inner(r);
+			Tenants.Refresh();
+			if (tenantPage == 1) { UpgradeSheet(r, inner); return; }
+			if (tenantPage == 2) { SwapSheet(r, inner); return; }
+			GUIStyle h = Art.Text(Art.TypeFont, 15, TextAnchor.MiddleCenter);
+			GUIStyle small = Art.Text(Art.TypeFont, 12, TextAnchor.MiddleLeft);
+			GUIStyle name = Art.Text(Art.TypeFont, 15, TextAnchor.MiddleLeft, true);
+			GUIStyle pay = Art.Text(Art.TypeFont, 13, TextAnchor.MiddleRight, true);
+			float x = inner.x, w = inner.width, y = inner.y + 20f;
+			Art.Label(new Rect(x, y - 20f, w, 36f), Spaced("BEST TENANTS"), h, Art.Ink);
+			y += 16f; Art.HRule(x, y, w);
+			if (Tenants.Best.Count == 0)
+			{
+				Art.Label(new Rect(x + 12f, y + 8f, w - 24f, 40f), string.IsNullOrEmpty(Tenants.Status) ? "looking..." : Tenants.Status, small, Art.InkFaint);
+				TenantTab(inner, "UPGRADES >");
+				Art.Wear(r);
+				return;
+			}
+			int rank = 1;
+			foreach (var o in Tenants.Best)
+			{
+				if (y > inner.yMax - 70f) break;
+				Art.Label(new Rect(x + 8f, y, 22f, 50f), rank++ + ".", name, Art.InkSoft);
+				int size = 15;
+				GUIStyle nm = name;
+				while (size > 10 && Art.Measure(o.Name, nm).x > w - 40f) nm = Art.Text(Art.TypeFont, --size, TextAnchor.MiddleLeft, true);
+				Art.Label(new Rect(x + 30f, y + 2f, w - 38f, 22f), o.Name, nm, Art.Ink);
+				Art.Label(new Rect(x + 30f, y + 24f, 96f, 22f), o.Apt, small, Art.InkSoft);
+				Art.Label(new Rect(x + 120f, y + 24f, w - 128f, 22f), o.Pay, pay, Art.Brown);
+				y += 52f; Art.HRule(x, y, w);
+			}
+			Art.Label(new Rect(x + 12f, inner.yMax - 30f, w - 150f, 24f), "best apartment for each", small, Art.InkFaint);
+			TenantTab(inner, "UPGRADES >");
+			Art.Wear(r);
+		}
+
+		private static void TenantTab(Rect inner, string text)
+		{
+			Rect t = new Rect(inner.xMax - 132f, inner.yMax - 32f, 128f, 26f);
+			Art.Outline(t, 2f, Art.Brown);
+			Art.Label(t, text, Art.Text(Art.TypeFont, 13, TextAnchor.MiddleCenter, true), Art.Brown);
+			if (Clicked(t)) tenantPage = text.StartsWith("<") ? 0 : (tenantPage + 1) % 3;
+		}
+
+		// Text cut with ".." so it stays inside the sheet.
+		private static string Fit(string t, GUIStyle st, float width, int size)
+		{
+			if (string.IsNullOrEmpty(t) || Art.Measure(t, st).x <= width) return t;
+			while (t.Length > 3 && Art.Measure(t + "..", st).x > width) t = t.Substring(0, t.Length - 1);
+			return t + "..";
+		}
+
+		// Occupied apartments where someone on the list would pay more.
+		private static void SwapSheet(Rect r, Rect inner)
+		{
+			GUIStyle h = Art.Text(Art.TypeFont, 15, TextAnchor.MiddleCenter);
+			GUIStyle small = Art.Text(Art.TypeFont, 12, TextAnchor.MiddleLeft);
+			GUIStyle name = Art.Text(Art.TypeFont, 15, TextAnchor.MiddleLeft, true);
+			float x = inner.x, w = inner.width, y = inner.y + 20f;
+			Art.Label(new Rect(x, y - 20f, w, 36f), Spaced("REPLACE TENANT"), h, Art.Ink);
+			y += 16f; Art.HRule(x, y, w);
+			if (Tenants.Swaps.Count == 0)
+				Art.Label(new Rect(x + 12f, y + 8f, w - 24f, 60f), string.IsNullOrEmpty(Tenants.SwapStatus) ? "looking..." : Tenants.SwapStatus, small, Art.InkFaint);
+			int rank = 1;
+			foreach (var p in Tenants.Swaps)
+			{
+				if (y > inner.yMax - 90f) break;
+				Art.Label(new Rect(x + 8f, y, 22f, 70f), rank++ + ".", name, Art.InkSoft);
+				int size = 15;
+				GUIStyle nm = name;
+				while (size > 10 && Art.Measure(p.Title, nm).x > w - 40f) nm = Art.Text(Art.TypeFont, --size, TextAnchor.MiddleLeft, true);
+				Art.Label(new Rect(x + 30f, y + 2f, w - 38f, 22f), p.Title, nm, Art.Ink);
+				Art.Label(new Rect(x + 30f, y + 22f, w - 38f, 20f), Fit(p.Old, small, w - 44f, 12), small, Art.InkSoft);
+				Art.Label(new Rect(x + 30f, y + 40f, w - 38f, 20f), Fit(p.Gain, small, w - 44f, 12), small, Art.Brown);
+				y += 66f; Art.HRule(x, y, w);
+			}
+			Art.Label(new Rect(x + 12f, inner.yMax - 30f, w - 150f, 24f), "pays more than now", small, Art.InkFaint);
+			TenantTab(inner, "< TENANTS");
+			Art.Wear(r);
+		}
+
+		// The next upgrades worth doing: those that bring the best tenants closest to fitting.
+		private static void UpgradeSheet(Rect r, Rect inner)
+		{
+			GUIStyle h = Art.Text(Art.TypeFont, 15, TextAnchor.MiddleCenter);
+			GUIStyle small = Art.Text(Art.TypeFont, 12, TextAnchor.MiddleLeft);
+			GUIStyle name = Art.Text(Art.TypeFont, 15, TextAnchor.MiddleLeft, true);
+			float x = inner.x, w = inner.width, y = inner.y + 20f;
+			Art.Label(new Rect(x, y - 20f, w, 36f), Spaced("NEXT UPGRADES"), h, Art.Ink);
+			y += 16f; Art.HRule(x, y, w);
+			if (Tenants.Upgrades.Count == 0)
+				Art.Label(new Rect(x + 12f, y + 8f, w - 24f, 40f), string.IsNullOrEmpty(Tenants.UpgradeStatus) ? "looking..." : Tenants.UpgradeStatus, small, Art.InkFaint);
+			int rank = 1;
+			foreach (var p in Tenants.Upgrades)
+			{
+				if (y > inner.yMax - 90f) break;
+				Art.Label(new Rect(x + 8f, y, 22f, 70f), rank++ + ".", name, Art.InkSoft);
+				int size = 15;
+				GUIStyle nm = name;
+				while (size > 10 && Art.Measure(p.Title, nm).x > w - 40f) nm = Art.Text(Art.TypeFont, --size, TextAnchor.MiddleLeft, true);
+				Art.Label(new Rect(x + 30f, y + 2f, w - 38f, 22f), p.Title, nm, Art.Ink);
+				Art.Label(new Rect(x + 30f, y + 22f, w - 38f, 20f), Fit(p.Step, small, w - 44f, 12), small, Art.Brown);
+				Art.Label(new Rect(x + 30f, y + 40f, w - 38f, 20f), Fit(p.Why, small, w - 44f, 12), small, Art.InkSoft);
+				y += 66f; Art.HRule(x, y, w);
+			}
+			Art.Label(new Rect(x + 12f, inner.yMax - 30f, w - 150f, 24f), "nearest to a tenant", small, Art.InkFaint);
+			TenantTab(inner, "REPLACE >");
+			Art.Wear(r);
+		}
+
+		// OnGUI only repaints, so clicks are read straight from the mouse against the virtual rectangle.
+		private static bool Clicked(Rect virt)
+		{
+			Vector2 m = new Vector2(Input.mousePosition.x / curScale, (Screen.height - Input.mousePosition.y) / curScale);
+			if (!virt.Contains(m)) return false;
+			Art.Rect(virt, new Color(Art.Brown.r, Art.Brown.g, Art.Brown.b, 0.12f));
+			return Input.GetMouseButtonDown(0);
+		}
+
+		private static int tenantPage;   // 0 tenants, 1 upgrades, 2 replace
+		private static int hintPage;   // 0 status, 1 pockets, 2 for sale
+
+		// A small clickable tab at the foot of the clipboard that flips between the status sheet and the best-bets sheet.
+		private static void PageTab(Rect inner, string text)
+		{
+			Rect t = new Rect(inner.xMax - 132f, inner.yMax - 32f, 128f, 26f);
+			Art.Outline(t, 2f, Art.Brown);
+			Art.Label(t, text, Art.Text(Art.TypeFont, 13, TextAnchor.MiddleCenter, true), Art.Brown);
+			if (Clicked(t)) hintPage = (hintPage + 1) % 3;
+		}
+
+		// Pages 2 and 3 of the clipboard: the best few things to reach for, from the pockets and from what's for sale on this map.
+		private static void BestPage(Rect inner, int page)
+		{
+			GameData.RefreshHints();
+			GUIStyle h = Art.Text(Art.TypeFont, 15, TextAnchor.MiddleCenter);
+			GUIStyle tag = Art.Text(Art.TypeFont, 12, TextAnchor.MiddleLeft);
+			GUIStyle row = Art.Text(Art.TypeFont, 14, TextAnchor.MiddleLeft);
+			GUIStyle price = Art.Text(Art.TypeFont, 13, TextAnchor.MiddleRight, true);
+			float x = inner.x, w = inner.width, y = inner.y + 20f;
+			Art.Label(new Rect(x, y - 20f, w, 36f), Spaced(page == 1 ? "IN YOUR POCKETS" : "FOR SALE NEARBY"), h, Art.Ink);
+			y += 16f; Art.HRule(x, y, w);
+			List<GameData.Hint> list = page == 1 ? GameData.Hints : GameData.ShopHints;
+			if (list.Count == 0) Art.Label(new Rect(x + 12f, y + 8f, w - 24f, 30f), "nothing to show", tag, Art.InkFaint);
+			string last = null;
+			foreach (var hn in list)
+			{
+				if (y > inner.yMax - 70f) break;
+				if (hn.Tag != last)
+				{
+					last = hn.Tag;
+					string title = hn.Tag == "Raise" ? "RAISES EXPECTATIONS" : hn.Tag == "Lower" ? "LOWERS EXPECTATIONS" : "CALMS " + hn.Tag.ToUpperInvariant();
+					Art.Label(new Rect(x + 12f, y + 2f, w - 24f, 20f), Spaced(title), tag, Art.InkSoft);
+					y += 22f;
+				}
+				bool has = hn.Item != null;
+				string t = has ? hn.Item + (hn.Where != null ? "  (" + hn.Where + ")" : "") : "none";
+				float tw = w - 24f - (has && hn.Price != null ? 66f : 0f);
+				Art.Label(new Rect(x + 12f, y, tw, 24f), Fit(t, row, tw, 14), row, has ? Art.Ink : Art.InkFaint);
+				if (has && hn.Price != null) Art.Label(new Rect(x + w - 70f, y, 62f, 24f), hn.Price, price, Art.Brown);
+				y += 24f; Art.HRule(x, y, w);
+			}
 		}
 
 		// A ruled row: name | bar | value
@@ -492,6 +741,76 @@ namespace DiegeticUIMod
 			Vector2 a = RectTransformUtility.WorldToScreenPoint(cam, c[0]), b = RectTransformUtility.WorldToScreenPoint(cam, c[2]);
 			r = new Rect(Mathf.Min(a.x, b.x) / scale, (Screen.height - Mathf.Max(a.y, b.y)) / scale, Mathf.Abs(b.x - a.x) / scale, Mathf.Abs(b.y - a.y) / scale);
 			return r.width > 4f && r.height > 4f;
+		}
+
+		// The game's hover plate with the storage's own name ("Freezer") sits over the header's icon. In the menus we
+		// don't show it: a tooltip whose title is the open storage's name is switched off while it's open.
+		private static System.Reflection.FieldInfo tipTitleField;
+		private static float nextPlateScan;
+		private static readonly List<TooltipUI> plateUIs = new List<TooltipUI>();
+
+		internal static void HideStoragePlate()
+		{
+			StoragePanelUI panel = Inventory.instance != null ? Inventory.instance.storagePanelUI : null;
+			if (panel == null || !NativeHud.EffectivelyVisible(panel.transform)) return;
+			if (storageNameField == null) storageNameField = HarmonyLib.AccessTools.Field(typeof(StoragePanelUI), "storageName");
+			var name = storageNameField != null ? storageNameField.GetValue(panel) as TMPro.TextMeshProUGUI : null;
+			if (name == null || string.IsNullOrEmpty(name.text)) return;
+			string wanted = BoxLabel(name.text).Trim();
+			if (Time.unscaledTime >= nextPlateScan)
+			{
+				nextPlateScan = Time.unscaledTime + 0.5f;
+				plateUIs.Clear();
+				plateUIs.AddRange(UnityEngine.Object.FindObjectsOfType<TooltipUI>());
+				if (tipTitleField == null) tipTitleField = HarmonyLib.AccessTools.Field(typeof(TooltipUI), "title");
+				if (tipField == null) tipField = HarmonyLib.AccessTools.Field(typeof(TooltipUI), "tooltip");
+			}
+			if (tipTitleField == null || tipField == null) return;
+			foreach (TooltipUI ui in plateUIs)
+			{
+				if (ui == null) continue;
+				var title = tipTitleField.GetValue(ui) as TMPro.TextMeshProUGUI;
+				var go = tipField.GetValue(ui) as GameObject;
+				if (title == null || go == null || !go.activeSelf) continue;
+				string t = System.Text.RegularExpressions.Regex.Replace(title.text ?? "", "<[^>]+>", "").Trim();
+				if (string.Equals(t, wanted, StringComparison.OrdinalIgnoreCase) || string.Equals(t, name.text.Trim(), StringComparison.OrdinalIgnoreCase))
+					go.SetActive(false);
+			}
+		}
+
+		// The game draws a frame (a dark box with an amber tab) behind the storage's name. In the menus only the
+		// word stays: the frame images lying behind the name's text are switched off while the menu is open.
+		private static readonly List<Image> hiddenFrames = new List<Image>();
+
+		internal static void HideStorageFrame()
+		{
+			StoragePanelUI panel = Inventory.instance != null ? Inventory.instance.storagePanelUI : null;
+			if (panel == null || !NativeHud.EffectivelyVisible(panel.transform)) { RestoreStorageFrame(); return; }
+			if (storageNameField == null) storageNameField = HarmonyLib.AccessTools.Field(typeof(StoragePanelUI), "storageName");
+			var tmp = storageNameField != null ? storageNameField.GetValue(panel) as TMPro.TextMeshProUGUI : null;
+			if (tmp == null || tmp.transform.parent == null) return;
+			RectTransform name = tmp.rectTransform;
+			Rect area = name.rect;
+			area.yMin -= 10f; area.yMax += 10f;
+			Transform parent = tmp.transform.parent;
+			for (int i = -1; i < parent.childCount; i++)
+			{
+				Transform ch = i < 0 ? tmp.transform : parent.GetChild(i);
+				Image img = ch.GetComponent<Image>();
+				if (img == null || !img.enabled || ch.GetComponent<Selectable>() != null || ch == tmp.transform && img.sprite == null && img.color.a < 0.05f) continue;
+				RectTransform rt = img.rectTransform;
+				if (rt.rect.width < 4f) continue;
+				Vector3 local = name.InverseTransformPoint(rt.TransformPoint(rt.rect.center));
+				if (!area.Contains(new Vector2(local.x, local.y))) continue;
+				img.enabled = false;
+				hiddenFrames.Add(img);
+			}
+		}
+
+		internal static void RestoreStorageFrame()
+		{
+			foreach (Image img in hiddenFrames) if (img != null) img.enabled = true;
+			hiddenFrames.Clear();
 		}
 
 		private static System.Reflection.FieldInfo pagesField, storageNameField;
@@ -553,8 +872,27 @@ namespace DiegeticUIMod
 			if (!VirtualRect(tmp.rectTransform, scale, out r)) return;
 			string text = BoxLabel(tmp.text);
 			GUIStyle st = Art.Text(Art.TypeFont, 17, TextAnchor.MiddleLeft, true);
-			float w = Mathf.Min(Mathf.Max(r.width, Art.Measure(text, st).x + 28f), r.width + 60f);
-			Rect label = new Rect(r.x - 6f, r.center.y - 22f, w + 30f, 44f);
+			// the label stops at the storage name's right edge: the game's Sort and Take all buttons sit just past it
+			// and starts after the storage's own icon (the furniture picture drawn just left of the name)
+			float left = r.x - 6f, right = r.xMax;
+			Transform nameParent = tmp.transform.parent;
+			if (nameParent != null)
+				for (int i = 0; i < nameParent.childCount; i++)
+				{
+					Transform ch = nameParent.GetChild(i);
+					if (ch == tmp.transform || !ch.gameObject.activeInHierarchy) continue;
+					bool picture = false;
+					Image img = ch.GetComponent<Image>();
+					if (img != null && img.sprite != null && img.enabled) picture = true;
+					RawImage raw = ch.GetComponent<RawImage>();
+					if (raw != null && raw.texture != null && raw.enabled) picture = true;
+					Rect ir;
+					if (!picture || !VirtualRect(ch as RectTransform, scale, out ir)) continue;
+					// a picture beside the name (the storage's icon on the left, anything on the right) stays visible
+					if (ir.center.x < r.center.x) { if (ir.xMax > left) left = ir.xMax + 4f; }
+					else if (ir.x < right && ir.center.x < r.xMax + 40f) right = ir.x - 4f;
+				}
+			Rect label = new Rect(left, r.center.y - 22f, Mathf.Max(60f, right - left), 44f);
 			Art.Form(label);
 			Rect inner = Art.Inner(label);
 			Art.Rect(new Rect(inner.x, inner.y, 14f, inner.height), Art.Amber);
