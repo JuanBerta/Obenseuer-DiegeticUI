@@ -524,7 +524,7 @@ namespace PocketHudMod
 				Art.Label(new Rect(x + 12f, y, 100f, rh), a.Name, row, ink);
 				Rect cb = new Rect(x + 112f, y + rh / 2f - 5f, w - 112f - 72f, 10f);
 				Art.Outline(cb, 2f, Art.Rule);
-				Art.Rect(new Rect(cb.x + 2f, cb.y + 2f, (cb.width - 4f) * Mathf.Clamp01(a.Craving / 100f), cb.height - 4f), a.Craving >= (a.Name == "Mushrooms" ? 33f : GameData.CravingDue) ? Art.Red : Art.Brown);
+				Art.Rect(new Rect(cb.x + 2f, cb.y + 2f, (cb.width - 4f) * Mathf.Clamp01(a.Craving / 100f), cb.height - 4f), a.Craving >= GameData.CravingDue ? Art.Red : Art.Brown);
 				Art.Label(new Rect(x + w - 58f, y, 58f, rh), a.Label ?? (Mathf.RoundToInt(a.Hooked) + "%"), num, ink);
 				y += rh; Art.HRule(x, y, w);
 			}

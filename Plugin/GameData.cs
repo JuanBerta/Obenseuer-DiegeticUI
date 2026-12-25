@@ -87,7 +87,7 @@ namespace PocketHudMod
 				{
 					if (ps.addictions.AlcoholNeed >= CravingDue) Add("Needs a drink", ps.addictions.AlcoholNeed, ps.addictions.AlcoholNeed >= CravingUrgent, Art.Brown);
 					if (ps.addictions.SmokingNeed >= CravingDue) Add("Craving smoke", ps.addictions.SmokingNeed, ps.addictions.SmokingNeed >= CravingUrgent, Art.Brown);
-					if (ps.addictions.MushroomNeed >= 33f) Add("Mushroom itch", ps.addictions.MushroomNeed, ps.addictions.MushroomNeed > 90f, Art.Brown);
+					if (ps.addictions.MushroomNeed >= CravingDue) Add("Mushroom need high", ps.addictions.MushroomNeed, ps.addictions.MushroomNeed >= CravingUrgent, Art.Brown);
 					if (ps.addictions.GamblingNeed >= CravingDue) Add("Itching to bet", ps.addictions.GamblingNeed, ps.addictions.GamblingNeed >= CravingUrgent, Art.Brown);
 				}
 				if (ps.duck != null && ps.duck.currentStatus >= ps.duck.negativeEffects && ps.duck.currentStatus > 0f)

@@ -168,7 +168,7 @@ namespace PocketHudMod
 				bool bad = a.Craving > 90f;
 				T(new Rect(x, y, w - 56f, 20f), a.Name, St(15, TextAnchor.MiddleLeft), bad ? (Color)new Color32(255, 120, 104, 255) : Color.white);
 				T(new Rect(x + w - 56f, y, 56f, 20f), a.Label ?? (Mathf.RoundToInt(a.Hooked) + "%"), St(15, TextAnchor.MiddleRight, true), Soft);
-				Bar(new Rect(x, y + 22f, w, 5f), a.Craving / 100f, a.Craving >= (a.Name == "Mushrooms" ? 33f : GameData.CravingDue) ? (Color)new Color32(222, 72, 70, 255) : (Color)new Color32(160, 120, 60, 255));
+				Bar(new Rect(x, y + 22f, w, 5f), a.Craving / 100f, a.Craving >= GameData.CravingDue ? (Color)new Color32(222, 72, 70, 255) : (Color)new Color32(160, 120, 60, 255));
 				y += 34f;
 			}
 		}

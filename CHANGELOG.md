@@ -1,7 +1,7 @@
 # Changelog
 
 ## 1.3.1
-- "Needs a drink", "Craving smoke" and "Itching to bet" now appear only when the craving reaches 90% (flashing from 95%), and their bars turn red at 90%. A craving only does damage at 100%, and satisfying it early feeds the addiction.
+- "Needs a drink", "Craving smoke", "Itching to bet" and "Mushroom need high" (was "Mushroom itch") now appear only when the craving reaches 90% (flashing from 95%), and their bars turn red at 90%. A craving only does damage at 100%, and satisfying it early feeds the addiction.
 - BEST BETS no longer suggests mushrooms to calm the mushroom craving.
 
 ## 1.3.0
