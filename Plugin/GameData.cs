@@ -23,6 +23,9 @@ namespace PocketHudMod
 		internal static readonly List<Hint> ShopHints = new List<Hint>();  // for sale on this map
 		private static float nextShop;
 		private static float nextHints;
+		// A craving only does harm when it reaches 100 (mental health damage), and satisfying it feeds the
+		// addiction. So warn only when it is nearly full, and more strongly in the last few points.
+		internal const float CravingDue = 90f, CravingUrgent = 95f;
 		internal static readonly List<Addiction> Addictions = new List<Addiction>();
 
 		internal struct Warning { public string Text; public int Level; public bool Severe; public Color Ink; }
@@ -82,10 +85,10 @@ namespace PocketHudMod
 				if (ps.mushrooms != null && ps.mushrooms.SMVProgression >= 1f) Add("Fungus", ps.mushrooms.SMVProgression, ps.mushrooms.SMVProgression > 50f, Art.Brown);
 				if (ps.addictions != null)
 				{
-					if (ps.addictions.AlcoholNeed >= 33f) Add("Needs a drink", ps.addictions.AlcoholNeed, ps.addictions.AlcoholNeed > 90f, Art.Brown);
-					if (ps.addictions.SmokingNeed >= 33f) Add("Craving smoke", ps.addictions.SmokingNeed, ps.addictions.SmokingNeed > 90f, Art.Brown);
+					if (ps.addictions.AlcoholNeed >= CravingDue) Add("Needs a drink", ps.addictions.AlcoholNeed, ps.addictions.AlcoholNeed >= CravingUrgent, Art.Brown);
+					if (ps.addictions.SmokingNeed >= CravingDue) Add("Craving smoke", ps.addictions.SmokingNeed, ps.addictions.SmokingNeed >= CravingUrgent, Art.Brown);
 					if (ps.addictions.MushroomNeed >= 33f) Add("Mushroom itch", ps.addictions.MushroomNeed, ps.addictions.MushroomNeed > 90f, Art.Brown);
-					if (ps.addictions.GamblingNeed >= 33f) Add("Itching to bet", ps.addictions.GamblingNeed, ps.addictions.GamblingNeed > 90f, Art.Brown);
+					if (ps.addictions.GamblingNeed >= CravingDue) Add("Itching to bet", ps.addictions.GamblingNeed, ps.addictions.GamblingNeed >= CravingUrgent, Art.Brown);
 				}
 				if (ps.duck != null && ps.duck.currentStatus >= ps.duck.negativeEffects && ps.duck.currentStatus > 0f)
 					Add("Duck!", ps.duck.currentStatus, ps.duck.currentStatus > 90f, Art.Brown);
@@ -140,9 +143,9 @@ namespace PocketHudMod
 
 		private static Best[] NewBest()
 		{
-			bool al = false, sm = false, mu = false;
-			foreach (var a in Addictions) { if (a.Name == "Alcohol") al = true; else if (a.Name == "Smoking") sm = true; else if (a.Name == "Mushrooms") mu = true; }
-			return new[] { new Best(0.1f), new Best(0.1f), al ? new Best(0f) : null, sm ? new Best(0f) : null, mu ? new Best(0f) : null };
+			bool al = false, sm = false;
+			foreach (var a in Addictions) { if (a.Name == "Alcohol") al = true; else if (a.Name == "Smoking") sm = true; }
+			return new[] { new Best(0.1f), new Best(0.1f), al ? new Best(0f) : null, sm ? new Best(0f) : null, null };   // mushrooms: never suggested, they are best avoided
 		}
 
 		private static void Fill(List<Hint> list, Best[] b)

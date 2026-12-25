@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+- "Needs a drink", "Craving smoke" and "Itching to bet" now appear only when the craving reaches 90% (flashing from 95%), and their bars turn red at 90%. A craving only does damage at 100%, and satisfying it early feeds the addiction.
+- BEST BETS no longer suggests mushrooms to calm the mushroom craving.
+
 ## 1.3.0
 - Renamed from Diegetic UI to Pocket HUD. The plugin id, the DLL and the config file change (BepInEx/config/com.juanberta.obenseuer.pockethud.cfg), so settings start from the defaults. The values other mods read for the paper look keep their old names, so Bank Inventory, Recipe Marker and Loot Map still work with it.
 - New setting General > Look: Plain (default) or Paper. Plain is a cleaner HUD like UI Overhaul's: needs as a list down the right edge, time and money as plain text at the top right, an expectations bar at the top centre, dark notification boxes, equipped items in the bottom corners, and the game's own menus (no paper theme, no folder tabs, and the other mods' paper looks are off). In menus the list adds your expectations and addictions. The best-bets pages and tenant sheets are part of the Paper look only.

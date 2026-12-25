@@ -21,7 +21,7 @@ namespace PocketHudMod
 	public class PocketHudPlugin : BaseUnityPlugin
 	{
 		public const string Guid = "com.juanberta.obenseuer.pockethud";
-		public const string Version = "1.3.0";
+		public const string Version = "1.3.1";
 
 		internal static ManualLogSource Log;
 		internal static ConfigEntry<bool> Enabled, ShowNeeds, ShowMoodAndAddictions, ShowItemHints, ShowTenants, ShowWallet, ShowFeed, ShowHands, RestyleMenus, PaperMenus, ThemeBank, ThemeLootMap, ThemeRecipeMarker, QuietNpcLog;
